@@ -357,3 +357,32 @@ tbody tr:nth-child(even):hover { background: #f7fafc; }
     .header p { font-size: 0.78em; }
     .chart-wrapper { height: 200px; }
 }
+/* ================= TOGGLE GRAVEDAD ================= */
+.gravedad-toggle {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-bottom: 10px;
+}
+
+.gravedad-btn {
+    background: #edf2f7;
+    color: #2d3748;
+    border: 1px solid #e2e8f0;
+    padding: 4px 12px;
+    border-radius: 6px;
+    font-size: 0.78em;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.2s;
+}
+
+.gravedad-btn:hover {
+    background: #cbd5e0;
+}
+
+.gravedad-btn.active {
+    background: #667eea;
+    color: white;
+    border-color: #667eea;
+}
