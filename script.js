@@ -201,34 +201,89 @@ function updateCharts() {
     if (chartDiagnosticos) { chartDiagnosticos.destroy(); chartDiagnosticos = null; }
     if (chartRendimiento)  { chartRendimiento.destroy();  chartRendimiento = null; }
 
-    // ========== 1. EVOLUCIÓN ==========
-    const dias = [...new Set(filteredData.map(d => d.dia))].sort((a, b) => a - b);
-    const totalesPorDia = dias.map(dia =>
-        filteredData.filter(d => d.dia === dia).reduce((sum, d) => sum + d.total, 0)
-    );
+    // ========== 1. EVOLUCIÓN DIARIA (serie temporal real) ==========
+// Construimos fechas reales (mes + día) y sumamos solo ese día concreto.
+// NO sumamos el mismo día de meses distintos: eso era el bug anterior.
 
-    chartEvolucion = new Chart(document.getElementById('chartEvolucion'), {
-        type: 'line',
-        data: {
-            labels: dias,
-            datasets: [{
-                label: 'Total Atenciones',
-                data: totalesPorDia,
-                borderColor: '#667eea',
-                backgroundColor: 'rgba(102, 126, 234, 0.15)',
-                borderWidth: 3,
-                fill: true,
-                tension: 0.4,
-                pointRadius: 4
-            }]
+const MESES_CORTOS = {
+    ENERO: 'Ene', FEBRERO: 'Feb', MARZO: 'Mar', ABRIL: 'Abr',
+    MAYO: 'May', JUNIO: 'Jun', JULIO: 'Jul', AGOSTO: 'Ago', SEPTIEMBRE: 'Sep'
+};
+
+// Agrupar por clave "MES-DIA" (ej: "ENERO-15")
+const porFecha = {};
+filteredData.forEach(d => {
+    const key = `${d.mes}-${d.dia}`;
+    if (!porFecha[key]) porFecha[key] = { mes: d.mes, dia: d.dia, total: 0 };
+    porFecha[key].total += num(d.total);
+});
+
+// Ordenar cronológicamente por mes (según MESES_ORDEN) y luego por día
+const fechasOrdenadas = Object.values(porFecha).sort((a, b) => {
+    const mA = MESES_ORDEN.indexOf(a.mes);
+    const mB = MESES_ORDEN.indexOf(b.mes);
+    if (mA !== mB) return mA - mB;
+    return a.dia - b.dia;
+});
+
+// Etiquetas legibles: "15 Ene", "3 Feb", etc.
+const labelsEvolucion = fechasOrdenadas.map(f => `${f.dia} ${MESES_CORTOS[f.mes] || f.mes}`);
+const totalesEvolucion = fechasOrdenadas.map(f => f.total);
+
+// Si hay muchos puntos (ej. 9 meses × 30 días = 270), ocultamos algunos ticks del eje X
+// para que no se amontonen. Chart.js lo hace con autoSkip, pero forzamos un máximo.
+const maxTicksX = 15;
+
+chartEvolucion = new Chart(document.getElementById('chartEvolucion'), {
+    type: 'line',
+    data: {
+        labels: labelsEvolucion,
+        datasets: [{
+            label: 'Atenciones del día',
+            data: totalesEvolucion,
+            borderColor: '#667eea',
+            backgroundColor: 'rgba(102, 126, 234, 0.15)',
+            borderWidth: 2,
+            fill: true,
+            tension: 0.3,
+            pointRadius: 2,
+            pointHoverRadius: 5
+        }]
+    },
+    options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        interaction: {
+            mode: 'index',
+            intersect: false
         },
-        options: {
-            responsive: true,
-            maintainAspectRatio: false,
-            plugins: { legend: { display: true, position: 'top' } },
-            scales: { y: { beginAtZero: true, min: 0 } }
+        plugins: {
+            legend: { display: true, position: 'top' },
+            tooltip: {
+                callbacks: {
+                    title: items => items[0].label,
+                    label: ctx => `Atenciones: ${ctx.parsed.y}`
+                }
+            }
+        },
+        scales: {
+            x: {
+                ticks: {
+                    autoSkip: true,
+                    maxTicksLimit: maxTicksX,
+                    maxRotation: 45,
+                    minRotation: 0
+                },
+                title: { display: true, text: 'Día del mes' }
+            },
+            y: {
+                beginAtZero: true,
+                ticks: { precision: 0 },
+                title: { display: true, text: 'Atenciones' }
+            }
         }
-    });
+    }
+});
 
     // ========== 2. GRAVEDAD ==========
 const leve = sumField(filteredData, 'leve');
