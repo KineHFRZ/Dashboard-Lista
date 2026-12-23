@@ -1,4 +1,14 @@
 // script.js — Versión 2026 con porcentajes y diagnósticos agrupados
+// Convierte cualquier valor a número seguro (undefined/null/""/string → 0)
+function num(v) {
+    const n = Number(v);
+    return Number.isFinite(n) ? n : 0;
+}
+
+// Suma un campo numérico sobre un array de registros
+function sumField(arr, campo) {
+    return arr.reduce((s, d) => s + num(d[campo]), 0);
+}
 let categoriaGravedad = 'all'; // 'all' | 'Leve' | 'Mod' | 'Sev'
 let allData = [];
 let filteredData = [];
@@ -170,11 +180,11 @@ function updateKPIs() {
         mejorModulo + (mejorPromedio > 0 ? ' (' + Math.round(mejorPromedio) + '%)' : '');
 
     // KPIs ventilatorios mostrados como % de días-cama
-    const totalDiasCama = filteredData.reduce((s,d) => s + (d.total || 0), 0);
-    const o2   = filteredData.reduce((s,d) => s + (d.o2   || 0), 0);
-    const cnaf = filteredData.reduce((s,d) => s + (d.cnaf || 0), 0);
-    const tqt  = filteredData.reduce((s,d) => s + (d.tqt  || 0), 0);
-    const vm   = filteredData.reduce((s,d) => s + (d.vm   || 0), 0);
+    const totalDiasCama = filteredData.reduce((s,d) => s + num(d.total), 0);
+const o2   = filteredData.reduce((s,d) => s + num(d.o2), 0);
+const cnaf = filteredData.reduce((s,d) => s + num(d.cnaf), 0);
+const tqt  = filteredData.reduce((s,d) => s + num(d.tqt), 0);
+const vm   = filteredData.reduce((s,d) => s + num(d.vm), 0);
 
     const pct = (v) => totalDiasCama > 0 ? Math.round((v / totalDiasCama) * 100) + '%' : '0%';
 
@@ -221,16 +231,30 @@ function updateCharts() {
     });
 
     // ========== 2. GRAVEDAD ==========
-const leve = filteredData.reduce((s,d) => s + d.leve, 0);
-const mod  = filteredData.reduce((s,d) => s + d.mod, 0);
-const sev  = filteredData.reduce((s,d) => s + d.sev, 0);
+const leve = sumField(filteredData, 'leve');
+const mod  = sumField(filteredData, 'mod');
+const sev  = sumField(filteredData, 'sev');
+
+// Fallback: si 'sev' no existe pero hay 'grave' o 'severidad', úsalo
+let sevFinal = sev;
+if (sev === 0) {
+    const alt = sumField(filteredData, 'grave') || sumField(filteredData, 'severidad') || sumField(filteredData, 'critico');
+    if (alt > 0) sevFinal = alt;
+}
+
+// (Opcional) Si los severos se derivan de total - leve - mod, actívalo:
+// const sevDerivado = filteredData.reduce((s,d) => s + Math.max(0, num(d.total) - num(d.leve) - num(d.mod)), 0);
+// if (sevFinal === 0 && sevDerivado > 0) sevFinal = sevDerivado;
+
+// Log de control (puedes borrarlo luego)
+console.log('[Gravedad] leve:', leve, 'mod:', mod, 'sev:', sevFinal);
 
 // Configuración según la categoría seleccionada
 let gravedadConfig;
 if (categoriaGravedad === 'all') {
     gravedadConfig = {
         labels: ['🟢 Leve', '🟡 Moderado', '🔴 Severo'],
-        data: [leve, mod, sev],
+        data: [leve, mod, sevFinal],
         colors: ['#48bb78', '#ed8936', '#fc8181']
     };
 } else if (categoriaGravedad === 'leve') {
@@ -238,7 +262,7 @@ if (categoriaGravedad === 'all') {
 } else if (categoriaGravedad === 'mod') {
     gravedadConfig = { labels: ['🟡 Moderado'], data: [mod], colors: ['#ed8936'] };
 } else { // 'sev'
-    gravedadConfig = { labels: ['🔴 Severo'], data: [sev], colors: ['#fc8181'] };
+    gravedadConfig = { labels: ['🔴 Severo'], data: [sevFinal], colors: ['#fc8181'] };
 }
 
 chartGravedad = new Chart(document.getElementById('chartGravedad'), {
@@ -261,9 +285,7 @@ chartGravedad = new Chart(document.getElementById('chartGravedad'), {
             legend: { display: false },
             tooltip: { callbacks: { label: ctx => `${ctx.label}: ${ctx.parsed.x}` } }
         },
-        scales: {
-            x: { beginAtZero: true, ticks: { precision: 0 } }
-        }
+        scales: { x: { beginAtZero: true, ticks: { precision: 0 } } }
     }
 });
 
@@ -478,9 +500,9 @@ function updateTable() {
             <td>${d.modulo}</td>
             <td><strong>${d.total}</strong></td>
             <td>${d.ingreso}</td>
-            <td>${d.leve}</td>
-            <td>${d.mod}</td>
-            <td>${d.sev}</td>
+            <td>${num(d.leve)}</td>
+            <td>${num(d.mod)}</td>
+            <td>${num(d.sev)}</td>
             <td>${d.o2}</td>
             <td>${d.cnaf}</td>
             <td>${d.tqt}</td>
