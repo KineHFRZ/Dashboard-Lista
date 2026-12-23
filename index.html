@@ -65,9 +65,15 @@
                 <div class="chart-wrapper"><canvas id="chartEvolucion"></canvas></div>
             </div>
             <div class="chart-card">
-                <h2>📊 Distribución por Gravedad</h2>
-                <div class="chart-wrapper"><canvas id="chartGravedad"></canvas></div>
-            </div>
+    <h2>📊 Distribución por Gravedad</h2>
+    <div class="gravedad-toggle" id="gravedadToggle">
+        <button class="gravedad-btn active" data-cat="all">Todas</button>
+        <button class="gravedad-btn" data-cat="leve">🟢 Leve</button>
+        <button class="gravedad-btn" data-cat="mod">🟡 Moderado</button>
+        <button class="gravedad-btn" data-cat="sev">🔴 Severo</button>
+    </div>
+    <div class="chart-wrapper"><canvas id="chartGravedad"></canvas></div>
+</div>
             <div class="chart-card">
                 <h2>🫁 Asistencia Ventilatoria por Mes</h2>
                 <div class="chart-wrapper"><canvas id="chartVentilatorio"></canvas></div>
