@@ -221,33 +221,51 @@ function updateCharts() {
     });
 
     // ========== 2. GRAVEDAD ==========
-    const leve = filteredData.reduce((s,d) => s + d.leve, 0);
-    const mod  = filteredData.reduce((s,d) => s + d.mod, 0);
-    const sev  = filteredData.reduce((s,d) => s + d.sev, 0);
+const leve = filteredData.reduce((s,d) => s + d.leve, 0);
+const mod  = filteredData.reduce((s,d) => s + d.mod, 0);
+const sev  = filteredData.reduce((s,d) => s + d.sev, 0);
 
-    chartGravedad = new Chart(document.getElementById('chartGravedad'), {
-        type: 'bar',
-        data: {
-            labels: ['🟢 Leve', '🟡 Moderado', '🔴 Severo'],
-            datasets: [{
-                label: 'Pacientes',
-                data: [leve, mod, sev],
-                backgroundColor: ['#48bb78', '#ed8936', '#fc8181'],
-                borderRadius: 8,
-                barPercentage: 0.55
-            }]
+// Configuración según la categoría seleccionada
+let gravedadConfig;
+if (categoriaGravedad === 'all') {
+    gravedadConfig = {
+        labels: ['🟢 Leve', '🟡 Moderado', '🔴 Severo'],
+        data: [leve, mod, sev],
+        colors: ['#48bb78', '#ed8936', '#fc8181']
+    };
+} else if (categoriaGravedad === 'leve') {
+    gravedadConfig = { labels: ['🟢 Leve'], data: [leve], colors: ['#48bb78'] };
+} else if (categoriaGravedad === 'mod') {
+    gravedadConfig = { labels: ['🟡 Moderado'], data: [mod], colors: ['#ed8936'] };
+} else { // 'sev'
+    gravedadConfig = { labels: ['🔴 Severo'], data: [sev], colors: ['#fc8181'] };
+}
+
+chartGravedad = new Chart(document.getElementById('chartGravedad'), {
+    type: 'bar',
+    data: {
+        labels: gravedadConfig.labels,
+        datasets: [{
+            label: 'Pacientes',
+            data: gravedadConfig.data,
+            backgroundColor: gravedadConfig.colors,
+            borderRadius: 8,
+            barPercentage: 0.55
+        }]
+    },
+    options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        indexAxis: 'y',
+        plugins: {
+            legend: { display: false },
+            tooltip: { callbacks: { label: ctx => `${ctx.label}: ${ctx.parsed.x}` } }
         },
-        options: {
-            responsive: true,
-            maintainAspectRatio: false,
-            indexAxis: 'y',
-            plugins: {
-                legend: { display: false },
-                tooltip: { callbacks: { label: ctx => `${ctx.label}: ${ctx.parsed.x}` } }
-            },
-            scales: { x: { beginAtZero: true, ticks: { precision: 0 } } }
+        scales: {
+            x: { beginAtZero: true, ticks: { precision: 0 } }
         }
-    });
+    }
+});
 
     // ========== 3. VENTILATORIO POR MES (en % de días-cama) ==========
     const meses = getSelectedMeses().length > 0 ? getSelectedMeses() : MESES_ORDEN;
