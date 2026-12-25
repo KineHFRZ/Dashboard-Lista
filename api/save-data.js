@@ -9,7 +9,7 @@ export default async function handler(req, res) {
         return res.status(400).json({ error: 'Falta el contenido de data.js' });
     }
 
-    const token = process.env.GITHUB_TOKEN;
+    const token = process.env.Github_token;
     const repo = process.env.GITHUB_REPO || 'KineHFRZ/Dashboard-Lista';
     const path = 'data.js';
 
