@@ -26,7 +26,12 @@ let chartRendimiento = null;
 let categoriaGravedad = 'all'; // 'all' | 'leve' | 'mod' | 'sev'
 let mesesEvolucion = [];       // [] = usar meses del filtro global
 
-const MESES_ORDEN = ['ENERO','FEBRERO','MARZO','ABRIL','MAYO','JUNIO','JULIO','AGOSTO','SEPTIEMBRE'];
+// Orden canónico de los 12 meses (para ordenar cronológicamente)
+const MESES_CANON = ['ENERO','FEBRERO','MARZO','ABRIL','MAYO','JUNIO','JULIO','AGOSTO','SEPTIEMBRE','OCTUBRE','NOVIEMBRE','DICIEMBRE'];
+
+// Array que se llena dinámicamente con los meses presentes en data.js,
+// ordenados cronológicamente según MESES_CANON.
+let MESES_ORDEN = [...MESES_CANON]; // valor por defecto hasta que se carguen los datos
 
 // Agrupación de diagnósticos (para unificar los que son el mismo espectro clínico)
 const AGRUPACION_DIAG = {
@@ -55,8 +60,16 @@ document.addEventListener('DOMContentLoaded', function() {
         return;
     }
 
-    allData = data;
+   allData = data;
     filteredData = [...allData];
+
+    // Recalcular MESES_ORDEN con los meses presentes en data.js (en orden cronológico)
+    const mesesPresentes = [...new Set(allData.map(d => d.mes))];
+    MESES_ORDEN = MESES_CANON.filter(m => mesesPresentes.includes(m));
+    // Si por alguna razón hay un mes que no está en MESES_CANON, lo agregamos al final
+    mesesPresentes.forEach(m => {
+        if (!MESES_ORDEN.includes(m)) MESES_ORDEN.push(m);
+    });
 
     populateModuloFilter();
     populateMesFilter();
