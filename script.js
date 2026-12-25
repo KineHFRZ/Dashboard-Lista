@@ -98,6 +98,7 @@ populateEvolucionMeses();
 });
 function populateModuloFilter() {
 function populateModuloFilter() {
+function populateModuloFilter() {
     const modulos = [...new Set(allData.map(d => d.modulo))].sort();
     const container = document.getElementById('moduloCheckboxes');
     container.innerHTML = '';
