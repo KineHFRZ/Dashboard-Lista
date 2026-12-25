@@ -1,4 +1,7 @@
-// script.js — Versión 2026 con porcentajes y diagnósticos agrupados
+// script.js — Versión 2026 con porcentajes, diagnósticos agrupados,
+// toggle de gravedad y selector de meses en el gráfico de evolución.
+
+// ================= HELPERS NUMÉRICOS =================
 // Convierte cualquier valor a número seguro (undefined/null/""/string → 0)
 function num(v) {
     const n = Number(v);
@@ -9,7 +12,8 @@ function num(v) {
 function sumField(arr, campo) {
     return arr.reduce((s, d) => s + num(d[campo]), 0);
 }
-let categoriaGravedad = 'all'; // 'all' | 'Leve' | 'Mod' | 'Sev'
+
+// ================= ESTADO GLOBAL =================
 let allData = [];
 let filteredData = [];
 
@@ -18,7 +22,9 @@ let chartGravedad = null;
 let chartVentilatorio = null;
 let chartDiagnosticos = null;
 let chartRendimiento = null;
-let mesesEvolucion = []; // [] = usar meses del filtro global
+
+let categoriaGravedad = 'all'; // 'all' | 'leve' | 'mod' | 'sev'
+let mesesEvolucion = [];       // [] = usar meses del filtro global
 
 const MESES_ORDEN = ['ENERO','FEBRERO','MARZO','ABRIL','MAYO','JUNIO','JULIO','AGOSTO','SEPTIEMBRE'];
 
@@ -39,9 +45,10 @@ function agruparDiagnostico(nombreOriginal) {
             return grupo;
         }
     }
-    return null; // no agrupado
+    return null;
 }
 
+// ================= ARRANQUE =================
 document.addEventListener('DOMContentLoaded', function() {
     if (typeof data === 'undefined') {
         document.body.innerHTML = '<h1 style="color:red;text-align:center;padding:50px;">❌ Error: No se encontraron datos.</h1>';
@@ -53,7 +60,9 @@ document.addEventListener('DOMContentLoaded', function() {
 
     populateModuloFilter();
     populateMesFilter();
+    populateEvolucionMeses();
 
+    // Listeners filtros globales
     document.querySelectorAll('.modulo-checkbox').forEach(cb => cb.addEventListener('change', updateDashboard));
     document.querySelectorAll('.mes-checkbox').forEach(cb => cb.addEventListener('change', updateDashboard));
 
@@ -63,6 +72,7 @@ document.addEventListener('DOMContentLoaded', function() {
     });
 
     document.getElementById('resetFilters').addEventListener('click', resetFilters);
+
     document.getElementById('selectAllModulos').addEventListener('click', function() {
         document.querySelectorAll('.modulo-checkbox').forEach(cb => cb.checked = true);
         updateDashboard();
@@ -71,6 +81,7 @@ document.addEventListener('DOMContentLoaded', function() {
         document.querySelectorAll('.modulo-checkbox').forEach(cb => cb.checked = false);
         updateDashboard();
     });
+
     document.getElementById('selectAllMeses').addEventListener('click', function() {
         document.querySelectorAll('.mes-checkbox').forEach(cb => cb.checked = true);
         updateDashboard();
@@ -79,9 +90,8 @@ document.addEventListener('DOMContentLoaded', function() {
         document.querySelectorAll('.mes-checkbox').forEach(cb => cb.checked = false);
         updateDashboard();
     });
-populateEvolucionMeses();
 
-    // Listener del toggle de gravedad
+    // Listener del toggle de gravedad (dentro de DOMContentLoaded)
     const gravedadToggle = document.getElementById('gravedadToggle');
     if (gravedadToggle) {
         gravedadToggle.querySelectorAll('.gravedad-btn').forEach(btn => {
@@ -96,8 +106,8 @@ populateEvolucionMeses();
 
     updateDashboard();
 });
-function populateModuloFilter() {
-function populateModuloFilter() {
+
+// ================= POBLAR FILTROS =================
 function populateModuloFilter() {
     const modulos = [...new Set(allData.map(d => d.modulo))].sort();
     const container = document.getElementById('moduloCheckboxes');
@@ -150,6 +160,7 @@ function populateEvolucionMeses() {
     });
 }
 
+// ================= SELECCIÓN DE FILTROS =================
 function getSelectedModulos() {
     return Array.from(document.querySelectorAll('.modulo-checkbox:checked')).map(cb => cb.value);
 }
@@ -158,6 +169,7 @@ function getSelectedMeses() {
     return Array.from(document.querySelectorAll('.mes-checkbox:checked')).map(cb => cb.value);
 }
 
+// ================= UPDATE GENERAL =================
 function updateDashboard() {
     const selectedModulos = getSelectedModulos();
     const selectedMeses = getSelectedMeses();
@@ -177,11 +189,12 @@ function updateDashboard() {
     updateDiagnosticos();
 }
 
+// ================= KPIs =================
 function updateKPIs() {
-    const total = filteredData.reduce((sum, d) => sum + d.total, 0);
+    const total = sumField(filteredData, 'total');
     const promedio = filteredData.length > 0 ? Math.round(total / filteredData.length) : 0;
     const rendimientoPromedio = filteredData.length > 0 ?
-        Math.round(filteredData.reduce((sum, d) => sum + d.rendimiento, 0) / filteredData.length) : 0;
+        Math.round(filteredData.reduce((sum, d) => sum + num(d.rendimiento), 0) / filteredData.length) : 0;
 
     document.getElementById('kpiTotal').textContent = total;
     document.getElementById('kpiPromedio').textContent = promedio;
@@ -191,7 +204,7 @@ function updateKPIs() {
     filteredData.forEach(d => {
         if (d.modulo === 'Gine') return;
         if (!modulosRendimiento[d.modulo]) modulosRendimiento[d.modulo] = [];
-        modulosRendimiento[d.modulo].push(d.rendimiento);
+        modulosRendimiento[d.modulo].push(num(d.rendimiento));
     });
 
     let mejorModulo = '-';
@@ -206,12 +219,12 @@ function updateKPIs() {
     document.getElementById('kpiMejorModulo').textContent =
         mejorModulo + (mejorPromedio > 0 ? ' (' + Math.round(mejorPromedio) + '%)' : '');
 
-    // KPIs ventilatorios mostrados como % de días-cama
-    const totalDiasCama = filteredData.reduce((s,d) => s + num(d.total), 0);
-const o2   = filteredData.reduce((s,d) => s + num(d.o2), 0);
-const cnaf = filteredData.reduce((s,d) => s + num(d.cnaf), 0);
-const tqt  = filteredData.reduce((s,d) => s + num(d.tqt), 0);
-const vm   = filteredData.reduce((s,d) => s + num(d.vm), 0);
+    // KPIs ventilatorios como % de días-cama
+    const totalDiasCama = sumField(filteredData, 'total');
+    const o2   = sumField(filteredData, 'o2');
+    const cnaf = sumField(filteredData, 'cnaf');
+    const tqt  = sumField(filteredData, 'tqt');
+    const vm   = sumField(filteredData, 'vm');
 
     const pct = (v) => totalDiasCama > 0 ? Math.round((v / totalDiasCama) * 100) + '%' : '0%';
 
@@ -221,6 +234,7 @@ const vm   = filteredData.reduce((s,d) => s + num(d.vm), 0);
     document.getElementById('kpiVM').textContent = pct(vm);
 }
 
+// ================= GRÁFICOS =================
 function updateCharts() {
     if (chartEvolucion)    { chartEvolucion.destroy();    chartEvolucion = null; }
     if (chartGravedad)     { chartGravedad.destroy();     chartGravedad = null; }
@@ -229,126 +243,117 @@ function updateCharts() {
     if (chartRendimiento)  { chartRendimiento.destroy();  chartRendimiento = null; }
 
     // ========== 1. EVOLUCIÓN DIARIA (una línea por mes) ==========
-const mesesUsar = mesesEvolucion.length > 0 ? mesesEvolucion : getSelectedMeses();
-const mesesFinal = mesesUsar.length > 0 ? mesesUsar : MESES_ORDEN;
+    const mesesUsar = mesesEvolucion.length > 0 ? mesesEvolucion : getSelectedMeses();
+    const mesesFinal = mesesUsar.length > 0 ? mesesUsar : MESES_ORDEN;
 
-const diasSet = new Set(filteredData.map(d => d.dia));
-const dias = [...diasSet].sort((a, b) => a - b);
-const labels = dias.map(d => `Día ${d}`);
+    const diasSet = new Set(filteredData.map(d => d.dia));
+    const dias = [...diasSet].sort((a, b) => a - b);
+    const labelsEvol = dias.map(d => `Día ${d}`);
 
-const paletaEvol = ['#667eea','#f6ad55','#68d391','#fc8181','#9f7aea','#ed8936','#4299e1','#38b2ac','#ed64a6'];
+    const paletaEvol = ['#667eea','#f6ad55','#68d391','#fc8181','#9f7aea','#ed8936','#4299e1','#38b2ac','#ed64a6'];
 
-const datasetsEvol = mesesFinal.map((mes, i) => ({
-    label: mes,
-    data: dias.map(dia =>
-        filteredData.filter(d => d.mes === mes && d.dia === dia)
-                    .reduce((s, d) => s + num(d.total), 0)
-    ),
-    borderColor: paletaEvol[i % paletaEvol.length],
-    backgroundColor: paletaEvol[i % paletaEvol.length] + '33',
-    borderWidth: 2,
-    fill: false,
-    tension: 0.3,
-    pointRadius: 2,
-    pointHoverRadius: 5
-}));
+    const datasetsEvol = mesesFinal.map((mes, i) => ({
+        label: mes,
+        data: dias.map(dia =>
+            filteredData.filter(d => d.mes === mes && d.dia === dia)
+                        .reduce((s, d) => s + num(d.total), 0)
+        ),
+        borderColor: paletaEvol[i % paletaEvol.length],
+        backgroundColor: paletaEvol[i % paletaEvol.length] + '33',
+        borderWidth: 2,
+        fill: false,
+        tension: 0.3,
+        pointRadius: 2,
+        pointHoverRadius: 5
+    }));
 
-chartEvolucion = new Chart(document.getElementById('chartEvolucion'), {
-    type: 'line',
-    data: { labels, datasets: datasetsEvol },
-    options: {
-        responsive: true,
-        maintainAspectRatio: false,
-        interaction: { mode: 'index', intersect: false },
-        plugins: {
-            legend: { display: true, position: 'top' },
-            tooltip: {
-                callbacks: {
-                    title: items => items[0].label,
-                    label: ctx => `${ctx.dataset.label}: ${ctx.parsed.y}`
+    chartEvolucion = new Chart(document.getElementById('chartEvolucion'), {
+        type: 'line',
+        data: { labels: labelsEvol, datasets: datasetsEvol },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            interaction: { mode: 'index', intersect: false },
+            plugins: {
+                legend: { display: true, position: 'top' },
+                tooltip: {
+                    callbacks: {
+                        title: items => items[0].label,
+                        label: ctx => `${ctx.dataset.label}: ${ctx.parsed.y}`
+                    }
+                }
+            },
+            scales: {
+                x: {
+                    ticks: { autoSkip: true, maxTicksLimit: 15, maxRotation: 45 },
+                    title: { display: true, text: 'Día del mes' }
+                },
+                y: {
+                    beginAtZero: true,
+                    ticks: { precision: 0 },
+                    title: { display: true, text: 'Atenciones' }
                 }
             }
-        },
-        scales: {
-            x: {
-                ticks: { autoSkip: true, maxTicksLimit: 15, maxRotation: 45 },
-                title: { display: true, text: 'Día del mes' }
-            },
-            y: {
-                beginAtZero: true,
-                ticks: { precision: 0 },
-                title: { display: true, text: 'Atenciones' }
-            }
         }
-    }
-});
+    });
 
     // ========== 2. GRAVEDAD ==========
-const leve = sumField(filteredData, 'leve');
-const mod  = sumField(filteredData, 'mod');
-const sev  = sumField(filteredData, 'sev');
+    const leve = sumField(filteredData, 'leve');
+    const mod  = sumField(filteredData, 'mod');
+    const sev  = sumField(filteredData, 'sev');
 
-// Fallback: si 'sev' no existe pero hay 'grave' o 'severidad', úsalo
-let sevFinal = sev;
-if (sev === 0) {
-    const alt = sumField(filteredData, 'grave') || sumField(filteredData, 'severidad') || sumField(filteredData, 'critico');
-    if (alt > 0) sevFinal = alt;
-}
-
-// (Opcional) Si los severos se derivan de total - leve - mod, actívalo:
-// const sevDerivado = filteredData.reduce((s,d) => s + Math.max(0, num(d.total) - num(d.leve) - num(d.mod)), 0);
-// if (sevFinal === 0 && sevDerivado > 0) sevFinal = sevDerivado;
-
-// Log de control (puedes borrarlo luego)
-console.log('[Gravedad] leve:', leve, 'mod:', mod, 'sev:', sevFinal);
-
-// Configuración según la categoría seleccionada
-let gravedadConfig;
-if (categoriaGravedad === 'all') {
-    gravedadConfig = {
-        labels: ['🟢 Leve', '🟡 Moderado', '🔴 Severo'],
-        data: [leve, mod, sevFinal],
-        colors: ['#48bb78', '#ed8936', '#fc8181']
-    };
-} else if (categoriaGravedad === 'leve') {
-    gravedadConfig = { labels: ['🟢 Leve'], data: [leve], colors: ['#48bb78'] };
-} else if (categoriaGravedad === 'mod') {
-    gravedadConfig = { labels: ['🟡 Moderado'], data: [mod], colors: ['#ed8936'] };
-} else { // 'sev'
-    gravedadConfig = { labels: ['🔴 Severo'], data: [sevFinal], colors: ['#fc8181'] };
-}
-
-chartGravedad = new Chart(document.getElementById('chartGravedad'), {
-    type: 'bar',
-    data: {
-        labels: gravedadConfig.labels,
-        datasets: [{
-            label: 'Pacientes',
-            data: gravedadConfig.data,
-            backgroundColor: gravedadConfig.colors,
-            borderRadius: 8,
-            barPercentage: 0.55
-        }]
-    },
-    options: {
-        responsive: true,
-        maintainAspectRatio: false,
-        indexAxis: 'y',
-        plugins: {
-            legend: { display: false },
-            tooltip: { callbacks: { label: ctx => `${ctx.label}: ${ctx.parsed.x}` } }
-        },
-        scales: { x: { beginAtZero: true, ticks: { precision: 0 } } }
+    let sevFinal = sev;
+    if (sev === 0) {
+        const alt = sumField(filteredData, 'grave') || sumField(filteredData, 'severidad') || sumField(filteredData, 'critico');
+        if (alt > 0) sevFinal = alt;
     }
-});
 
-    // ========== 3. VENTILATORIO POR MES (en % de días-cama) ==========
-    const meses = getSelectedMeses().length > 0 ? getSelectedMeses() : MESES_ORDEN;
+    let gravedadConfig;
+    if (categoriaGravedad === 'all') {
+        gravedadConfig = {
+            labels: ['🟢 Leve', '🟡 Moderado', '🔴 Severo'],
+            data: [leve, mod, sevFinal],
+            colors: ['#48bb78', '#ed8936', '#fc8181']
+        };
+    } else if (categoriaGravedad === 'leve') {
+        gravedadConfig = { labels: ['🟢 Leve'], data: [leve], colors: ['#48bb78'] };
+    } else if (categoriaGravedad === 'mod') {
+        gravedadConfig = { labels: ['🟡 Moderado'], data: [mod], colors: ['#ed8936'] };
+    } else {
+        gravedadConfig = { labels: ['🔴 Severo'], data: [sevFinal], colors: ['#fc8181'] };
+    }
 
-    const pctPorMes = (campo) => meses.map(m => {
+    chartGravedad = new Chart(document.getElementById('chartGravedad'), {
+        type: 'bar',
+        data: {
+            labels: gravedadConfig.labels,
+            datasets: [{
+                label: 'Pacientes',
+                data: gravedadConfig.data,
+                backgroundColor: gravedadConfig.colors,
+                borderRadius: 8,
+                barPercentage: 0.55
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            indexAxis: 'y',
+            plugins: {
+                legend: { display: false },
+                tooltip: { callbacks: { label: ctx => `${ctx.label}: ${ctx.parsed.x}` } }
+            },
+            scales: { x: { beginAtZero: true, ticks: { precision: 0 } } }
+        }
+    });
+
+    // ========== 3. VENTILATORIO POR MES (% de días-cama) ==========
+    const mesesVent = getSelectedMeses().length > 0 ? getSelectedMeses() : MESES_ORDEN;
+
+    const pctPorMes = (campo) => mesesVent.map(m => {
         const dataMes = filteredData.filter(d => d.mes === m);
-        const totalDias = dataMes.reduce((s,d) => s + (d.total || 0), 0);
-        const sumaCampo = dataMes.reduce((s,d) => s + (d[campo] || 0), 0);
+        const totalDias = dataMes.reduce((s,d) => s + num(d.total), 0);
+        const sumaCampo = dataMes.reduce((s,d) => s + num(d[campo]), 0);
         return totalDias > 0 ? Math.round((sumaCampo / totalDias) * 100) : 0;
     });
 
@@ -360,7 +365,7 @@ chartGravedad = new Chart(document.getElementById('chartGravedad'), {
     chartVentilatorio = new Chart(document.getElementById('chartVentilatorio'), {
         type: 'bar',
         data: {
-            labels: meses,
+            labels: mesesVent,
             datasets: [
                 { label: 'O2',   data: o2PorMes,   backgroundColor: '#3498DB', borderRadius: 6 },
                 { label: 'CNAF', data: cnafPorMes, backgroundColor: '#1ABC9C', borderRadius: 6 },
@@ -375,19 +380,15 @@ chartGravedad = new Chart(document.getElementById('chartGravedad'), {
                 legend: { position: 'top' },
                 tooltip: { callbacks: { label: ctx => `${ctx.dataset.label}: ${ctx.parsed.y}%` } }
             },
-            scales: {
-                y: { beginAtZero: true, ticks: { callback: v => v + '%' } }
-            }
+            scales: { y: { beginAtZero: true, ticks: { callback: v => v + '%' } } }
         }
     });
 
-    // ========== 4. DIAGNÓSTICOS POR MES (en % del total de diagnósticos del mes) ==========
+    // ========== 4. DIAGNÓSTICOS POR MES (% del total de diagnósticos del mes) ==========
     const mesesActivos = getSelectedMeses().length > 0 ? getSelectedMeses() : MESES_ORDEN;
-
-    // Recolectar diagnósticos agrupados y calcular totales por mes
     const gruposActivos = Object.keys(AGRUPACION_DIAG);
-    const valoresPorMes = {}; // { 'ENERO': { 'ACV': 229, 'IRA / NAC / NEUMONÍA': 478, ... }, ... }
-    const totalesPorMes = {}; // { 'ENERO': 877, ... }
+    const valoresPorMes = {};
+    const totalesPorMes = {};
 
     mesesActivos.forEach(m => {
         valoresPorMes[m] = {};
@@ -405,7 +406,7 @@ chartGravedad = new Chart(document.getElementById('chartGravedad'), {
         totalesPorMes[m] = Object.values(valoresPorMes[m]).reduce((a,b) => a+b, 0);
     });
 
-    const paleta = ['#667eea','#ed8936','#68d391','#fc8181','#9f7aea'];
+    const paletaDiag = ['#667eea','#ed8936','#68d391','#fc8181','#9f7aea'];
 
     const datasetsDiag = gruposActivos.map((grupo, i) => ({
         label: grupo,
@@ -413,26 +414,19 @@ chartGravedad = new Chart(document.getElementById('chartGravedad'), {
             const total = totalesPorMes[m];
             return total > 0 ? Math.round((valoresPorMes[m][grupo] / total) * 100) : 0;
         }),
-        backgroundColor: paleta[i % paleta.length],
+        backgroundColor: paletaDiag[i % paletaDiag.length],
         borderRadius: 4
     }));
 
     chartDiagnosticos = new Chart(document.getElementById('chartDiagnosticos'), {
         type: 'bar',
-        data: {
-            labels: mesesActivos,
-            datasets: datasetsDiag
-        },
+        data: { labels: mesesActivos, datasets: datasetsDiag },
         options: {
             responsive: true,
             maintainAspectRatio: false,
             plugins: {
                 legend: { position: 'top' },
-                tooltip: {
-                    callbacks: {
-                        label: ctx => `${ctx.dataset.label}: ${ctx.parsed.y}%`
-                    }
-                }
+                tooltip: { callbacks: { label: ctx => `${ctx.dataset.label}: ${ctx.parsed.y}%` } }
             },
             scales: {
                 x: { stacked: true },
@@ -448,7 +442,7 @@ chartGravedad = new Chart(document.getElementById('chartGravedad'), {
 
     // ========== 5. RENDIMIENTO POR MÓDULO ==========
     const selectedModulos = getSelectedModulos();
-    let labelsRend = getSelectedMeses().length > 0 ? getSelectedMeses() : MESES_ORDEN;
+    const labelsRend = getSelectedMeses().length > 0 ? getSelectedMeses() : MESES_ORDEN;
 
     if (selectedModulos.length === 0) {
         chartRendimiento = new Chart(document.getElementById('chartRendimiento'), {
@@ -461,10 +455,10 @@ chartGravedad = new Chart(document.getElementById('chartGravedad'), {
         const datosModulo = filteredData.filter(d => d.modulo === modulo);
         const promediosMensuales = labelsRend.map(mes => {
             const dataMes = datosModulo.filter(d => d.mes === mes);
-            return dataMes.length > 0 ? Math.round(dataMes.reduce((s,d) => s + d.rendimiento, 0) / dataMes.length) : 0;
+            return dataMes.length > 0 ? Math.round(dataMes.reduce((s,d) => s + num(d.rendimiento), 0) / dataMes.length) : 0;
         });
         const promedioTotal = datosModulo.length > 0 ?
-            Math.round(datosModulo.reduce((s,d) => s + d.rendimiento, 0) / datosModulo.length) : 0;
+            Math.round(datosModulo.reduce((s,d) => s + num(d.rendimiento), 0) / datosModulo.length) : 0;
 
         chartRendimiento = new Chart(document.getElementById('chartRendimiento'), {
             type: 'bar',
@@ -504,7 +498,7 @@ chartGravedad = new Chart(document.getElementById('chartGravedad'), {
         selectedModulos.forEach((modulo, index) => {
             const dataPorMes = labelsRend.map(mes => {
                 const dataMes = filteredData.filter(d => d.modulo === modulo && d.mes === mes);
-                return dataMes.length > 0 ? Math.round(dataMes.reduce((s,d) => s + d.rendimiento, 0) / dataMes.length) : 0;
+                return dataMes.length > 0 ? Math.round(dataMes.reduce((s,d) => s + num(d.rendimiento), 0) / dataMes.length) : 0;
             });
             datasets.push({
                 label: modulo,
@@ -528,6 +522,7 @@ chartGravedad = new Chart(document.getElementById('chartGravedad'), {
     }
 }
 
+// ================= TABLA PRINCIPAL =================
 function updateTable() {
     const tbody = document.getElementById('tableBody');
     tbody.innerHTML = '';
@@ -549,20 +544,20 @@ function updateTable() {
         const tr = document.createElement('tr');
         tr.innerHTML = `
             <td><strong>${d.dia}</strong></td>
-            <td><span class="badge badge-${d.mes.toLowerCase()}">${d.mes}</span></td>
+            <td><span class="badge badge-${String(d.mes).toLowerCase()}">${d.mes}</span></td>
             <td>${d.modulo}</td>
-            <td><strong>${d.total}</strong></td>
-            <td>${d.ingreso}</td>
+            <td><strong>${num(d.total)}</strong></td>
+            <td>${num(d.ingreso)}</td>
             <td>${num(d.leve)}</td>
             <td>${num(d.mod)}</td>
             <td>${num(d.sev)}</td>
-            <td>${d.o2}</td>
-            <td>${d.cnaf}</td>
-            <td>${d.tqt}</td>
-            <td>${d.plt}</td>
-            <td>${d.drenajes}</td>
-            <td>${d.vm}</td>
-            <td style="color:${d.rendimiento >= 80 ? '#48bb78' : d.rendimiento >= 60 ? '#ed8936' : '#fc8181'};font-weight:600;">${d.rendimiento}%</td>
+            <td>${num(d.o2)}</td>
+            <td>${num(d.cnaf)}</td>
+            <td>${num(d.tqt)}</td>
+            <td>${num(d.plt)}</td>
+            <td>${num(d.drenajes)}</td>
+            <td>${num(d.vm)}</td>
+            <td style="color:${num(d.rendimiento) >= 80 ? '#48bb78' : num(d.rendimiento) >= 60 ? '#ed8936' : '#fc8181'};font-weight:600;">${num(d.rendimiento)}%</td>
         `;
         tbody.appendChild(tr);
     });
@@ -574,6 +569,7 @@ function updateTable() {
     }
 }
 
+// ================= TABLA DIAGNÓSTICOS =================
 function updateDiagnosticos() {
     const tbody = document.getElementById('diagnosticosBody');
     tbody.innerHTML = '';
@@ -586,8 +582,7 @@ function updateDiagnosticos() {
     const mesesActivos = getSelectedMeses().length > 0 ? getSelectedMeses() : MESES_ORDEN;
     const gruposActivos = Object.keys(AGRUPACION_DIAG);
 
-    // Calcular valores agrupados por mes
-    const valores = {}; // { grupo: { mes: cantidad } }
+    const valores = {};
     const totalesMes = {};
 
     gruposActivos.forEach(g => valores[g] = {});
@@ -607,7 +602,6 @@ function updateDiagnosticos() {
         });
     });
 
-    // Armar las filas (con % del total de cada mes)
     const filas = gruposActivos.map(grupo => {
         const celdas = mesesActivos.map(m => {
             const v = valores[grupo][m];
@@ -619,7 +613,6 @@ function updateDiagnosticos() {
         return { grupo, celdas, totalNum };
     });
 
-    // Ordenar por total descendente
     filas.sort((a,b) => b.totalNum - a.totalNum);
 
     filas.forEach(f => {
@@ -636,10 +629,28 @@ function updateDiagnosticos() {
     });
 }
 
+// ================= RESET =================
 function resetFilters() {
     document.querySelectorAll('.modulo-checkbox').forEach(cb => cb.checked = true);
     document.querySelectorAll('.mes-checkbox').forEach(cb => cb.checked = true);
     document.getElementById('diaFilter').value = '31';
     document.getElementById('diaValue').textContent = '31';
+
+    // Volver a "Todas" en el toggle de gravedad
+    categoriaGravedad = 'all';
+    const gravedadToggle = document.getElementById('gravedadToggle');
+    if (gravedadToggle) {
+        gravedadToggle.querySelectorAll('.gravedad-btn').forEach(b => b.classList.remove('active'));
+        const allBtn = gravedadToggle.querySelector('.gravedad-btn[data-cat="all"]');
+        if (allBtn) allBtn.classList.add('active');
+    }
+
+    // Limpiar selector de meses del gráfico de evolución
+    mesesEvolucion = [];
+    const contEv = document.getElementById('evolucionMeses');
+    if (contEv) {
+        contEv.querySelectorAll('.mes-ev-checkbox').forEach(cb => cb.checked = false);
+    }
+
     updateDashboard();
 }
