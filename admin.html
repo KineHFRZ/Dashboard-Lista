@@ -393,6 +393,43 @@
         };
         reader.readAsArrayBuffer(file);
     });
+        // ================== GUARDAR EN GITHUB ==================
+document.getElementById('saveGithubBtn').addEventListener('click', async function() {
+    if (!generatedJS) {
+        alert('Primero sube un Excel para generar los datos.');
+        return;
+    }
+    
+    const btn = this;
+    btn.disabled = true;
+    btn.textContent = '⏳ Guardando...';
+    
+    try {
+        const res = await fetch('/api/save-data', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ content: generatedJS })
+        });
+        
+        const data = await res.json();
+        
+        if (res.ok) {
+            btn.textContent = '✅ Guardado en GitHub';
+            setTimeout(() => {
+                btn.disabled = false;
+                btn.textContent = '💾 Guardar en GitHub';
+            }, 3000);
+        } else {
+            alert('Error: ' + (data.error || 'desconocido'));
+            btn.disabled = false;
+            btn.textContent = '💾 Guardar en GitHub';
+        }
+    } catch (err) {
+        alert('Error de red: ' + err.message);
+        btn.disabled = false;
+        btn.textContent = '💾 Guardar en GitHub';
+    }
+});
     </script>
 </body>
 </html>
