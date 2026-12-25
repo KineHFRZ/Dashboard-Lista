@@ -187,9 +187,26 @@
 
             const first = row[0];
 
-            // 1) ¿Es una fila de fecha (inicio de bloque de mes)?
+           // 1) ¿Es una fila de fecha (inicio de bloque de mes)?
+            // Excel guarda las fechas como número de serie (días desde 1900-01-01).
+            // SheetJS con raw:true devuelve ese número, no un Date.
+            let esFecha = false;
+            let fechaObj = null;
+
             if (first instanceof Date) {
-                const m = first.getMonth() + 1;
+                // Ya es un Date (por si acaso algún archivo viene así)
+                esFecha = true;
+                fechaObj = first;
+            } else if (typeof first === 'number' && first > 30000 && first < 60000) {
+                // Número de serie de Excel (aproximadamente 1982–2064)
+                // Convertir: Excel epoch es 1899-12-30 (por el bug del año bisiesto de 1900)
+                const ms = Math.round((first - 25569) * 86400 * 1000);
+                fechaObj = new Date(ms);
+                esFecha = true;
+            }
+
+            if (esFecha && fechaObj) {
+                const m = fechaObj.getMonth() + 1;
                 mesActual = MESES_MAP[m] || null;
                 diaActual = null;
                 enBloqueDatos = false;
