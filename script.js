@@ -142,6 +142,8 @@ function populateEvolucionMeses() {
     const container = document.getElementById('evolucionMeses');
     if (!container) return;
     container.innerHTML = '';
+
+    // Checkboxes de meses
     MESES_ORDEN.forEach(mes => {
         const label = document.createElement('label');
         label.className = 'checkbox-label';
@@ -151,12 +153,38 @@ function populateEvolucionMeses() {
         `;
         container.appendChild(label);
     });
+
+    // Botones Todos / Ninguno
+    const actions = document.createElement('div');
+    actions.className = 'checkbox-actions';
+    actions.style.marginLeft = 'auto';
+    actions.innerHTML = `
+        <button class="btn-small" id="evTodos">✅ Todos</button>
+        <button class="btn-small" id="evNinguno">❌ Ninguno</button>
+    `;
+    container.appendChild(actions);
+
+    // Listener de cada checkbox
     container.querySelectorAll('.mes-ev-checkbox').forEach(cb => {
         cb.addEventListener('change', function() {
             mesesEvolucion = Array.from(container.querySelectorAll('.mes-ev-checkbox:checked'))
                 .map(c => c.value);
             updateCharts();
         });
+    });
+
+    // Botón Todos
+    document.getElementById('evTodos').addEventListener('click', function() {
+        container.querySelectorAll('.mes-ev-checkbox').forEach(cb => cb.checked = true);
+        mesesEvolucion = [...MESES_ORDEN];
+        updateCharts();
+    });
+
+    // Botón Ninguno
+    document.getElementById('evNinguno').addEventListener('click', function() {
+        container.querySelectorAll('.mes-ev-checkbox').forEach(cb => cb.checked = false);
+        mesesEvolucion = [];
+        updateCharts();
     });
 }
 
