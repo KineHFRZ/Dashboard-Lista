@@ -175,126 +175,117 @@
     // - Filas de datos: primera celda = módulo válido, resto numérico.
     // - Filas de totales / diagnósticos / vacías: se ignoran.
     function parseExcel(rows) {
-        const registros = [];
-        let mesActual = null;
-        let diaActual = null;
-        let enBloqueDatos = false;
-        let idxColModulo = 0, idxColTotal = 1;
+    const registros = [];
+    let mesActual = null;
+    let diaActual = null;
+    let enBloqueDatos = false;
 
-        for (let i = 0; i < rows.length; i++) {
-            const row = rows[i];
-            if (!row || row.length === 0) continue;
+    for (let i = 0; i < rows.length; i++) {
+        const row = rows[i];
+        if (!row || row.length === 0) continue;
 
-            const first = row[0];
+        const first = row[0];
 
-           // 1) ¿Es una fila de fecha (inicio de bloque de mes)?
-            // Excel guarda las fechas como número de serie (días desde 1900-01-01).
-            // SheetJS con raw:true devuelve ese número, no un Date.
-            let esFecha = false;
-            let fechaObj = null;
+        // 1) ¿Es una fila de fecha (inicio de bloque de mes)?
+        let esFecha = false;
+        let fechaObj = null;
 
-            if (first instanceof Date) {
-                // Ya es un Date (por si acaso algún archivo viene así)
-                esFecha = true;
-                fechaObj = first;
-            } else if (typeof first === 'number' && first > 30000 && first < 60000) {
-                // Número de serie de Excel (aproximadamente 1982–2064)
-                // Convertir: Excel epoch es 1899-12-30 (por el bug del año bisiesto de 1900)
-                const ms = Math.round((first - 25569) * 86400 * 1000);
-                fechaObj = new Date(ms);
-                esFecha = true;
-            }
-
-            if (esFecha && fechaObj) {
-                const m = fechaObj.getMonth() + 1;
-                mesActual = MESES_MAP[m] || null;
-                diaActual = null;
-                enBloqueDatos = false;
-                continue;
-            }
-
-            // 2) ¿Es la fila de encabezados?
-            if (String(first).trim() === 'Modulo' && String(row[1]).trim() === 'TotalPac') {
-                enBloqueDatos = true;
-                diaActual = null;
-                continue;
-            }
-
-            if (!enBloqueDatos || !mesActual) continue;
-
-            // 3) Fila de datos: primera celda es un módulo válido
-            const modulo = String(first).trim();
-            if (!MODULOS_VALIDOS.includes(modulo)) {
-                // Si es fila vacía o totales, seguimos (no cortamos el bloque)
-                // Si es un módulo no reconocido, lo saltamos
-                continue;
-            }
-
-            // 4) Extraer valores numéricos (a partir de la columna 1)
-            // Nota: hay dos formatos en tu Excel:
-            //   - En bloques de Sept/Oct: la primera columna es el módulo, y los datos empiezan en la col 1.
-            //   - En bloques de Nov: la primera columna es el DÍA (número), la segunda es el módulo.
-            // Detectamos cuál es cuál:
-            let offset = 1;
-            let dia = diaActual || 1;
-            if (typeof first === 'number' || /^\d+$/.test(String(first).trim())) {
-                // Formato "día | módulo | total | ..."
-                dia = parseInt(first);
-                const modulo2 = String(row[1]).trim();
-                if (!MODULOS_VALIDOS.includes(modulo2)) continue;
-                offset = 2; // los datos empiezan en col 2
-                // Reasignamos el módulo correcto
-                // (lo usamos abajo con variable local)
-            }
-            // Módulo real (para formato "módulo | total | ..." es row[0], para "día | módulo | ..." es row[1])
-            const moduloReal = offset === 1 ? String(row[0]).trim() : String(row[1]).trim();
-
-            // Si el primer campo es un módulo (formato Sept/Oct), los días se numeran secuencialmente.
-            // No tenemos una columna de día explícita; usamos un contador por bloque.
-            if (offset === 1) {
-                // Incrementamos día si es la primera fila del bloque o si cambió el "ciclo" de módulos
-                // Simplificación: usamos un contador que avanza cada vez que vemos "UTI 5to"
-                if (moduloReal === 'UTI 5to') {
-                    diaActual = (diaActual || 0) + 1;
-                }
-                dia = diaActual || 1;
-            } else {
-                diaActual = dia;
-            }
-
-            // Extraer 15 columnas numéricas desde offset
-            const nums = [];
-            for (let c = offset + 1; c <= offset + 15; c++) {
-                const v = row[c];
-                nums.push(typeof v === 'number' ? v : (parseFloat(v) || 0));
-            }
-            // nums = [TotalPac, INGRESO, LEVE, MOD, SEV, S_ECK, AT_Dia, AT_Noche, RENDIMIENTO, O2, CNAF, TQT, PLT, DRENAJES, VM]
-            const [total, ingreso, leve, mod, sev, s_eck, at_dia, at_noche, rendimiento, o2, cnaf, tqt, plt, drenajes, vm] = nums;
-
-            registros.push({
-                mes: mesActual,
-                dia: dia,
-                modulo: moduloReal,
-                total: total,
-                ingreso: ingreso,
-                leve: leve,
-                mod: mod,
-                sev: sev,
-                s_eck: s_eck,
-                at_dia: at_dia,
-                at_noche: at_noche,
-                rendimiento: rendimiento,
-                o2: o2,
-                cnaf: cnaf,
-                tqt: tqt,
-                plt: plt,
-                drenajes: drenajes,
-                vm: vm
-            });
+        if (first instanceof Date) {
+            esFecha = true;
+            fechaObj = first;
+        } else if (typeof first === 'number' && first > 30000 && first < 60000) {
+            const ms = Math.round((first - 25569) * 86400 * 1000);
+            fechaObj = new Date(ms);
+            esFecha = true;
         }
 
-        return registros;
+        if (esFecha && fechaObj) {
+            const m = fechaObj.getMonth() + 1;
+            mesActual = MESES_MAP[m] || null;
+            diaActual = null;
+            enBloqueDatos = false;
+            continue;
+        }
+
+        if (!mesActual) continue;
+
+        // 2) ¿Es la fila de encabezados? (solo en formato Sept/Oct)
+        if (String(first).trim().toLowerCase() === 'modulo') {
+            enBloqueDatos = true;
+            diaActual = null;
+            continue;
+        }
+
+        // 3) Detectar formato de la fila de datos
+        // Formato A (Sept/Oct): first = módulo (string), datos en cols 1-15
+        // Formato B (Nov):      first = día (número), row[1] = módulo, datos en cols 2-16
+
+        let esFormatoB = false;
+        let moduloReal = null;
+        let offset = 1; // offset donde empiezan los datos numéricos
+
+        if (typeof first === 'number' && row[1]) {
+            const modulo2 = String(row[1]).trim();
+            if (MODULOS_VALIDOS.includes(modulo2)) {
+                esFormatoB = true;
+                moduloReal = modulo2;
+                offset = 2;
+                diaActual = first; // día viene en la col 0
+            }
+        } else if (MODULOS_VALIDOS.includes(String(first).trim())) {
+            // Formato A: módulo en col 0
+            moduloReal = String(first).trim();
+            offset = 1;
+            // El día se infiere: si el módulo es 'UTI 5to', avanzamos el día
+            if (moduloReal === 'UTI 5to') {
+                diaActual = (diaActual || 0) + 1;
+            }
+        }
+
+        if (!moduloReal) continue;
+
+        // Si es formato A sin fila de encabezados previa (caso Nov), activamos enBloqueDatos
+        if (!enBloqueDatos && !esFormatoB) {
+            // No es formato A sin encabezados; solo procesamos si ya vimos "Modulo"
+            // (evita procesar diagnósticos que casualmente coincidan)
+            continue;
+        }
+
+        // 4) Extraer 15 columnas numéricas desde offset
+        const nums = [];
+        for (let c = offset; c <= offset + 14; c++) {
+            const v = row[c];
+            nums.push(typeof v === 'number' ? v : (parseFloat(v) || 0));
+        }
+        // nums = [TotalPac, INGRESO, LEVE, MOD, SEV, S_ECK, AT_Dia, AT_Noche, RENDIMIENTO, O2, CNAF, TQT, PLT, DRENAJES, VM]
+        const [total, ingreso, leve, mod, sev, s_eck, at_dia, at_noche, rendimiento, o2, cnaf, tqt, plt, drenajes, vm] = nums;
+
+        const dia = diaActual || 1;
+
+        registros.push({
+            mes: mesActual,
+            dia: dia,
+            modulo: moduloReal,
+            total: total,
+            ingreso: ingreso,
+            leve: leve,
+            mod: mod,
+            sev: sev,
+            s_eck: s_eck,
+            at_dia: at_dia,
+            at_noche: at_noche,
+            rendimiento: rendimiento,
+            o2: o2,
+            cnaf: cnaf,
+            tqt: tqt,
+            plt: plt,
+            drenajes: drenajes,
+            vm: vm
+        });
     }
+
+    return registros;
+}
 
     // ================== GENERACIÓN DE data.js ==================
     function buildDataJS(registros) {
