@@ -201,79 +201,50 @@ function updateCharts() {
     if (chartDiagnosticos) { chartDiagnosticos.destroy(); chartDiagnosticos = null; }
     if (chartRendimiento)  { chartRendimiento.destroy();  chartRendimiento = null; }
 
-    // ========== 1. EVOLUCIÓN DIARIA (serie temporal real) ==========
-// Construimos fechas reales (mes + día) y sumamos solo ese día concreto.
-// NO sumamos el mismo día de meses distintos: eso era el bug anterior.
+    // ========== 1. EVOLUCIÓN DIARIA (una línea por mes) ==========
+const mesesUsar = mesesEvolucion.length > 0 ? mesesEvolucion : getSelectedMeses();
+const mesesFinal = mesesUsar.length > 0 ? mesesUsar : MESES_ORDEN;
 
-const MESES_CORTOS = {
-    ENERO: 'Ene', FEBRERO: 'Feb', MARZO: 'Mar', ABRIL: 'Abr',
-    MAYO: 'May', JUNIO: 'Jun', JULIO: 'Jul', AGOSTO: 'Ago', SEPTIEMBRE: 'Sep'
-};
+const diasSet = new Set(filteredData.map(d => d.dia));
+const dias = [...diasSet].sort((a, b) => a - b);
+const labels = dias.map(d => `Día ${d}`);
 
-// Agrupar por clave "MES-DIA" (ej: "ENERO-15")
-const porFecha = {};
-filteredData.forEach(d => {
-    const key = `${d.mes}-${d.dia}`;
-    if (!porFecha[key]) porFecha[key] = { mes: d.mes, dia: d.dia, total: 0 };
-    porFecha[key].total += num(d.total);
-});
+const paleta = ['#667eea','#f6ad55','#68d391','#fc8181','#9f7aea','#ed8936','#4299e1','#38b2ac','#ed64a6'];
 
-// Ordenar cronológicamente por mes (según MESES_ORDEN) y luego por día
-const fechasOrdenadas = Object.values(porFecha).sort((a, b) => {
-    const mA = MESES_ORDEN.indexOf(a.mes);
-    const mB = MESES_ORDEN.indexOf(b.mes);
-    if (mA !== mB) return mA - mB;
-    return a.dia - b.dia;
-});
-
-// Etiquetas legibles: "15 Ene", "3 Feb", etc.
-const labelsEvolucion = fechasOrdenadas.map(f => `${f.dia} ${MESES_CORTOS[f.mes] || f.mes}`);
-const totalesEvolucion = fechasOrdenadas.map(f => f.total);
-
-// Si hay muchos puntos (ej. 9 meses × 30 días = 270), ocultamos algunos ticks del eje X
-// para que no se amontonen. Chart.js lo hace con autoSkip, pero forzamos un máximo.
-const maxTicksX = 15;
+const datasetsEvol = mesesFinal.map((mes, i) => ({
+    label: mes,
+    data: dias.map(dia =>
+        filteredData.filter(d => d.mes === mes && d.dia === dia)
+                    .reduce((s, d) => s + num(d.total), 0)
+    ),
+    borderColor: paleta[i % paleta.length],
+    backgroundColor: paleta[i % paleta.length] + '33',
+    borderWidth: 2,
+    fill: false,
+    tension: 0.3,
+    pointRadius: 2,
+    pointHoverRadius: 5
+}));
 
 chartEvolucion = new Chart(document.getElementById('chartEvolucion'), {
     type: 'line',
-    data: {
-        labels: labelsEvolucion,
-        datasets: [{
-            label: 'Atenciones del día',
-            data: totalesEvolucion,
-            borderColor: '#667eea',
-            backgroundColor: 'rgba(102, 126, 234, 0.15)',
-            borderWidth: 2,
-            fill: true,
-            tension: 0.3,
-            pointRadius: 2,
-            pointHoverRadius: 5
-        }]
-    },
+    data: { labels, datasets: datasetsEvol },
     options: {
         responsive: true,
         maintainAspectRatio: false,
-        interaction: {
-            mode: 'index',
-            intersect: false
-        },
+        interaction: { mode: 'index', intersect: false },
         plugins: {
             legend: { display: true, position: 'top' },
             tooltip: {
                 callbacks: {
                     title: items => items[0].label,
-                    label: ctx => `Atenciones: ${ctx.parsed.y}`
+                    label: ctx => `${ctx.dataset.label}: ${ctx.parsed.y}`
                 }
             }
         },
         scales: {
             x: {
-                ticks: {
-                    autoSkip: true,
-                    maxTicksLimit: maxTicksX,
-                    maxRotation: 45,
-                    minRotation: 0
-                },
+                ticks: { autoSkip: true, maxTicksLimit: 15, maxRotation: 45 },
                 title: { display: true, text: 'Día del mes' }
             },
             y: {
