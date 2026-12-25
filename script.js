@@ -18,6 +18,7 @@ let chartGravedad = null;
 let chartVentilatorio = null;
 let chartDiagnosticos = null;
 let chartRendimiento = null;
+let mesesEvolucion = []; // [] = usar meses del filtro global
 
 const MESES_ORDEN = ['ENERO','FEBRERO','MARZO','ABRIL','MAYO','JUNIO','JULIO','AGOSTO','SEPTIEMBRE'];
 
@@ -78,7 +79,7 @@ document.addEventListener('DOMContentLoaded', function() {
         document.querySelectorAll('.mes-checkbox').forEach(cb => cb.checked = false);
         updateDashboard();
     });
-
+populateEvolucionMeses();
     updateDashboard();
 });
 // Listener del toggle de gravedad
@@ -120,6 +121,28 @@ function populateMesFilter() {
             <span>${mes}</span>
         `;
         container.appendChild(label);
+    });
+}
+
+function populateEvolucionMeses() {
+    const container = document.getElementById('evolucionMeses');
+    if (!container) return;
+    container.innerHTML = '';
+    MESES_ORDEN.forEach(mes => {
+        const label = document.createElement('label');
+        label.className = 'checkbox-label';
+        label.innerHTML = `
+            <input type="checkbox" class="mes-ev-checkbox" value="${mes}">
+            <span>${mes}</span>
+        `;
+        container.appendChild(label);
+    });
+    container.querySelectorAll('.mes-ev-checkbox').forEach(cb => {
+        cb.addEventListener('change', function() {
+            mesesEvolucion = Array.from(container.querySelectorAll('.mes-ev-checkbox:checked'))
+                .map(c => c.value);
+            updateCharts();
+        });
     });
 }
 
