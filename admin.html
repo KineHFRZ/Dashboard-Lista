@@ -109,37 +109,64 @@
     }
 
     // ================== LECTURA DEL EXCEL ==================
-    function handleFile(e) {
-        const file = e.target.files[0];
-        if (!file) return;
-        setStatus('⏳ Leyendo archivo...', '');
-        resultCard.style.display = 'none';
+    async function handleFile(e) {
+    const file = e.target.files[0];
+    if (!file) return;
+    setStatus('⏳ Leyendo archivo...', '');
+    resultCard.style.display = 'none';
 
-        const reader = new FileReader();
-        reader.onload = function(evt) {
-            try {
-                const data = new Uint8Array(evt.target.result);
-                const wb = XLSX.read(data, { type: 'array' });
-                const sheetName = wb.SheetNames[0];
-                const sheet = wb.Sheets[sheetName];
-                const rows = XLSX.utils.sheet_to_json(sheet, { header: 1, raw: true, defval: '' });
+    const reader = new FileReader();
+    reader.onload = async function(evt) {
+        try {
+            const data = new Uint8Array(evt.target.result);
+            const wb = XLSX.read(data, { type: 'array' });
+            const sheetName = wb.SheetNames[0];
+            const sheet = wb.Sheets[sheetName];
+            const rows = XLSX.utils.sheet_to_json(sheet, { header: 1, raw: true, defval: '' });
 
-                const registros = parseExcel(rows);
-                if (registros.length === 0) {
-                    setStatus('❌ No se encontraron registros válidos. Revisa el formato.', 'err');
-                    return;
-                }
-
-                generatedJS = buildDataJS(registros);
-                showResult(registros, generatedJS);
-                setStatus(`✅ ${registros.length} registros procesados.`, 'ok');
-            } catch (err) {
-                console.error(err);
-                setStatus('❌ Error: ' + err.message, 'err');
+            const registrosNuevos = parseExcel(rows);
+            if (registrosNuevos.length === 0) {
+                setStatus('❌ No se encontraron registros válidos. Revisa el formato.', 'err');
+                return;
             }
-        };
-        reader.readAsArrayBuffer(file);
-    }
+
+            // ===== FUSIÓN: leer data.js actual y combinar =====
+            let registrosActuales = [];
+            try {
+                const resp = await fetch('data.js?t=' + Date.now());
+                const texto = await resp.text();
+                // Extraer el array data del archivo
+                const match = texto.match(/const data\s*=\s*(\[[\s\S]*?\]);/);
+                if (match) {
+                    // Evaluar el array de forma segura
+                    registrosActuales = eval('(' + match[1] + ')');
+                }
+            } catch (err) {
+                console.warn('No se pudo leer data.js actual, se usará solo el Excel:', err);
+            }
+
+            // Fusionar: los nuevos sobrescriben los mismos mes+dia+modulo
+            const clave = (r) => `${r.mes}|${r.dia}|${r.modulo}`;
+            const mapa = {};
+            registrosActuales.forEach(r => { mapa[clave(r)] = r; });
+            registrosNuevos.forEach(r => { mapa[clave(r)] = r; });
+            
+            const registrosFusionados = Object.values(mapa);
+
+            generatedJS = buildDataJS(registrosFusionados);
+            showResult(registrosFusionados, generatedJS);
+            
+            const agregados = registrosFusionados.length - registrosActuales.length;
+            setStatus(`✅ ${registrosNuevos.length} registros del Excel procesados. ` +
+                      `Total fusionado: ${registrosFusionados.length} ` +
+                      `(${agregados >= 0 ? '+' : ''}${agregados} respecto al data.js actual).`, 'ok');
+        } catch (err) {
+            console.error(err);
+            setStatus('❌ Error: ' + err.message, 'err');
+        }
+    };
+    reader.readAsArrayBuffer(file);
+}
 
     // ================== PARSER ==================
     // Recorre las filas del Excel y extrae registros del formato:
