@@ -235,7 +235,7 @@ const diasSet = new Set(filteredData.map(d => d.dia));
 const dias = [...diasSet].sort((a, b) => a - b);
 const labels = dias.map(d => `Día ${d}`);
 
-const paleta = ['#667eea','#f6ad55','#68d391','#fc8181','#9f7aea','#ed8936','#4299e1','#38b2ac','#ed64a6'];
+const paletaEvol = ['#667eea','#f6ad55','#68d391','#fc8181','#9f7aea','#ed8936','#4299e1','#38b2ac','#ed64a6'];
 
 const datasetsEvol = mesesFinal.map((mes, i) => ({
     label: mes,
@@ -243,8 +243,8 @@ const datasetsEvol = mesesFinal.map((mes, i) => ({
         filteredData.filter(d => d.mes === mes && d.dia === dia)
                     .reduce((s, d) => s + num(d.total), 0)
     ),
-    borderColor: paleta[i % paleta.length],
-    backgroundColor: paleta[i % paleta.length] + '33',
+    borderColor: paletaEvol[i % paletaEvol.length],
+    backgroundColor: paletaEvol[i % paletaEvol.length] + '33',
     borderWidth: 2,
     fill: false,
     tension: 0.3,
