@@ -80,20 +80,23 @@ document.addEventListener('DOMContentLoaded', function() {
         updateDashboard();
     });
 populateEvolucionMeses();
+
+    // Listener del toggle de gravedad
+    const gravedadToggle = document.getElementById('gravedadToggle');
+    if (gravedadToggle) {
+        gravedadToggle.querySelectorAll('.gravedad-btn').forEach(btn => {
+            btn.addEventListener('click', function() {
+                gravedadToggle.querySelectorAll('.gravedad-btn').forEach(b => b.classList.remove('active'));
+                this.classList.add('active');
+                categoriaGravedad = this.dataset.cat;
+                updateCharts();
+            });
+        });
+    }
+
     updateDashboard();
 });
-// Listener del toggle de gravedad
-const gravedadToggle = document.getElementById('gravedadToggle');
-if (gravedadToggle) {
-    gravedadToggle.querySelectorAll('.gravedad-btn').forEach(btn => {
-        btn.addEventListener('click', function() {
-            gravedadToggle.querySelectorAll('.gravedad-btn').forEach(b => b.classList.remove('active'));
-            this.classList.add('active');
-            categoriaGravedad = this.dataset.cat;
-            updateCharts();
-        });
-    });
-}
+function populateModuloFilter() {
 function populateModuloFilter() {
     const modulos = [...new Set(allData.map(d => d.modulo))].sort();
     const container = document.getElementById('moduloCheckboxes');
