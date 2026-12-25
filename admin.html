@@ -1,0 +1,397 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Admin — Subir Excel y generar data.js</title>
+    <link rel="stylesheet" href="style.css" />
+    <!-- SheetJS para leer .xlsx -->
+    <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+    <style>
+        .admin-wrap { max-width: 1000px; margin: 0 auto; }
+        .admin-card {
+            background: white; padding: 24px; border-radius: 12px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.05); margin-bottom: 20px;
+        }
+        .admin-card h2 { margin-bottom: 12px; color: #2d3748; }
+        .admin-card p { color: #718096; font-size: 0.9em; margin-bottom: 12px; }
+        #fileInput { display: block; margin: 12px 0; }
+        #status { font-weight: 600; margin-top: 12px; }
+        #status.ok { color: #48bb78; }
+        #status.err { color: #fc8181; }
+        #preview {
+            background: #1a202c; color: #68d391; padding: 16px;
+            border-radius: 8px; font-family: monospace; font-size: 0.8em;
+            max-height: 400px; overflow: auto; white-space: pre;
+        }
+        .admin-actions { display: flex; gap: 10px; margin-top: 14px; flex-wrap: wrap; }
+        .admin-btn {
+            background: #667eea; color: white; border: none;
+            padding: 10px 18px; border-radius: 8px; font-weight: 600;
+            cursor: pointer; font-size: 0.9em;
+        }
+        .admin-btn:hover { background: #5a67d8; }
+        .admin-btn:disabled { background: #cbd5e0; cursor: not-allowed; }
+        .admin-btn.secondary { background: #edf2f7; color: #2d3748; }
+        .admin-btn.secondary:hover { background: #cbd5e0; }
+        .info-box {
+            background: #ebf8ff; border-left: 4px solid #4299e1;
+            padding: 12px 16px; border-radius: 6px; margin-bottom: 16px;
+            font-size: 0.85em; color: #2c5282;
+        }
+    </style>
+</head>
+<body>
+    <div class="dashboard admin-wrap">
+        <header class="header">
+            <h1>🛠️ Admin — Generador de data.js</h1>
+            <p>Sube el Excel "Datos 2026.xlsx" y descarga el data.js actualizado</p>
+        </header>
+
+        <div class="info-box">
+            <strong>Formato esperado:</strong> una hoja con bloques por mes (celda con fecha tipo <code>2026-09-01</code>),
+            fila de encabezados (<code>Modulo | TotalPac | INGRESO | LEVE | MOD | SEV | S_ECK | AT_Dia | AT_Noche | RENDIMIENTO | O2 | CNAF | TQT | PLT | DRENAJES | VM</code>),
+            y filas de datos. Las filas de totales y las columnas de diagnósticos se ignoran automáticamente.
+        </div>
+
+        <div class="admin-card">
+            <h2>1. Selecciona el Excel</h2>
+            <input type="file" id="fileInput" accept=".xlsx,.xls" />
+            <div id="status"></div>
+        </div>
+
+        <div class="admin-card" id="resultCard" style="display:none;">
+            <h2>2. Resultado</h2>
+            <p id="summary"></p>
+            <div id="preview"></div>
+            <div class="admin-actions">
+                <button class="admin-btn" id="downloadBtn">⬇️ Descargar data.js</button>
+                <button class="admin-btn secondary" id="copyBtn">📋 Copiar al portapapeles</button>
+                <button class="admin-btn secondary" id="validateBtn">✅ Validar totales</button>
+            </div>
+            <div id="validation" style="margin-top:12px;"></div>
+        </div>
+    </div>
+
+    <script>
+    // ================== CONFIG ==================
+    const MESES_MAP = {
+        1: 'ENERO', 2: 'FEBRERO', 3: 'MARZO', 4: 'ABRIL',
+        5: 'MAYO', 6: 'JUNIO', 7: 'JULIO', 8: 'AGOSTO',
+        9: 'SEPTIEMBRE', 10: 'OCTUBRE', 11: 'NOVIEMBRE', 12: 'DICIEMBRE'
+    };
+
+    // Columnas esperadas en la fila de encabezados (en orden, tal como aparecen en el Excel)
+    const HEADERS_ESPERADOS = [
+        'Modulo', 'TotalPac', 'INGRESO', 'LEVE', 'MOD', 'SEV',
+        'S_ECK', 'AT_Dia', 'AT_Noche', 'RENDIMIENTO',
+        'O2', 'CNAF', 'TQT', 'PLT', 'DRENAJES', 'VM'
+    ];
+
+    // Módulos válidos (los que tienen fila de datos real; 'Gine' y vacíos se ignoran)
+    const MODULOS_VALIDOS = ['UTI 5to', 'Medicina B', 'Medicina C', 'Medicina D', 'Medicina E'];
+
+    // ================== UI ==================
+    const fileInput = document.getElementById('fileInput');
+    const statusEl = document.getElementById('status');
+    const resultCard = document.getElementById('resultCard');
+    const previewEl = document.getElementById('preview');
+    const summaryEl = document.getElementById('summary');
+    const validationEl = document.getElementById('validation');
+    let generatedJS = '';
+
+    fileInput.addEventListener('change', handleFile);
+
+    function setStatus(msg, type) {
+        statusEl.textContent = msg;
+        statusEl.className = type || '';
+    }
+
+    // ================== LECTURA DEL EXCEL ==================
+    function handleFile(e) {
+        const file = e.target.files[0];
+        if (!file) return;
+        setStatus('⏳ Leyendo archivo...', '');
+        resultCard.style.display = 'none';
+
+        const reader = new FileReader();
+        reader.onload = function(evt) {
+            try {
+                const data = new Uint8Array(evt.target.result);
+                const wb = XLSX.read(data, { type: 'array' });
+                const sheetName = wb.SheetNames[0];
+                const sheet = wb.Sheets[sheetName];
+                const rows = XLSX.utils.sheet_to_json(sheet, { header: 1, raw: true, defval: '' });
+
+                const registros = parseExcel(rows);
+                if (registros.length === 0) {
+                    setStatus('❌ No se encontraron registros válidos. Revisa el formato.', 'err');
+                    return;
+                }
+
+                generatedJS = buildDataJS(registros);
+                showResult(registros, generatedJS);
+                setStatus(`✅ ${registros.length} registros procesados.`, 'ok');
+            } catch (err) {
+                console.error(err);
+                setStatus('❌ Error: ' + err.message, 'err');
+            }
+        };
+        reader.readAsArrayBuffer(file);
+    }
+
+    // ================== PARSER ==================
+    // Recorre las filas del Excel y extrae registros del formato:
+    // - Bloque de mes empieza cuando una fila tiene una fecha (Date) en la primera celda.
+    // - Fila de encabezados: contiene "Modulo" y "TotalPac".
+    // - Filas de datos: primera celda = módulo válido, resto numérico.
+    // - Filas de totales / diagnósticos / vacías: se ignoran.
+    function parseExcel(rows) {
+        const registros = [];
+        let mesActual = null;
+        let diaActual = null;
+        let enBloqueDatos = false;
+        let idxColModulo = 0, idxColTotal = 1;
+
+        for (let i = 0; i < rows.length; i++) {
+            const row = rows[i];
+            if (!row || row.length === 0) continue;
+
+            const first = row[0];
+
+            // 1) ¿Es una fila de fecha (inicio de bloque de mes)?
+            if (first instanceof Date) {
+                const m = first.getMonth() + 1;
+                mesActual = MESES_MAP[m] || null;
+                diaActual = null;
+                enBloqueDatos = false;
+                continue;
+            }
+
+            // 2) ¿Es la fila de encabezados?
+            if (String(first).trim() === 'Modulo' && String(row[1]).trim() === 'TotalPac') {
+                enBloqueDatos = true;
+                diaActual = null;
+                continue;
+            }
+
+            if (!enBloqueDatos || !mesActual) continue;
+
+            // 3) Fila de datos: primera celda es un módulo válido
+            const modulo = String(first).trim();
+            if (!MODULOS_VALIDOS.includes(modulo)) {
+                // Si es fila vacía o totales, seguimos (no cortamos el bloque)
+                // Si es un módulo no reconocido, lo saltamos
+                continue;
+            }
+
+            // 4) Extraer valores numéricos (a partir de la columna 1)
+            // Nota: hay dos formatos en tu Excel:
+            //   - En bloques de Sept/Oct: la primera columna es el módulo, y los datos empiezan en la col 1.
+            //   - En bloques de Nov: la primera columna es el DÍA (número), la segunda es el módulo.
+            // Detectamos cuál es cuál:
+            let offset = 1;
+            let dia = diaActual || 1;
+            if (typeof first === 'number' || /^\d+$/.test(String(first).trim())) {
+                // Formato "día | módulo | total | ..."
+                dia = parseInt(first);
+                const modulo2 = String(row[1]).trim();
+                if (!MODULOS_VALIDOS.includes(modulo2)) continue;
+                offset = 2; // los datos empiezan en col 2
+                // Reasignamos el módulo correcto
+                // (lo usamos abajo con variable local)
+            }
+            // Módulo real (para formato "módulo | total | ..." es row[0], para "día | módulo | ..." es row[1])
+            const moduloReal = offset === 1 ? String(row[0]).trim() : String(row[1]).trim();
+
+            // Si el primer campo es un módulo (formato Sept/Oct), los días se numeran secuencialmente.
+            // No tenemos una columna de día explícita; usamos un contador por bloque.
+            if (offset === 1) {
+                // Incrementamos día si es la primera fila del bloque o si cambió el "ciclo" de módulos
+                // Simplificación: usamos un contador que avanza cada vez que vemos "UTI 5to"
+                if (moduloReal === 'UTI 5to') {
+                    diaActual = (diaActual || 0) + 1;
+                }
+                dia = diaActual || 1;
+            } else {
+                diaActual = dia;
+            }
+
+            // Extraer 15 columnas numéricas desde offset
+            const nums = [];
+            for (let c = offset + 1; c <= offset + 15; c++) {
+                const v = row[c];
+                nums.push(typeof v === 'number' ? v : (parseFloat(v) || 0));
+            }
+            // nums = [TotalPac, INGRESO, LEVE, MOD, SEV, S_ECK, AT_Dia, AT_Noche, RENDIMIENTO, O2, CNAF, TQT, PLT, DRENAJES, VM]
+            const [total, ingreso, leve, mod, sev, s_eck, at_dia, at_noche, rendimiento, o2, cnaf, tqt, plt, drenajes, vm] = nums;
+
+            registros.push({
+                mes: mesActual,
+                dia: dia,
+                modulo: moduloReal,
+                total: total,
+                ingreso: ingreso,
+                leve: leve,
+                mod: mod,
+                sev: sev,
+                s_eck: s_eck,
+                at_dia: at_dia,
+                at_noche: at_noche,
+                rendimiento: rendimiento,
+                o2: o2,
+                cnaf: cnaf,
+                tqt: tqt,
+                plt: plt,
+                drenajes: drenajes,
+                vm: vm
+            });
+        }
+
+        return registros;
+    }
+
+    // ================== GENERACIÓN DE data.js ==================
+    function buildDataJS(registros) {
+        // Ordenar por mes (según MESES_MAP) y día
+        const orden = ['ENERO','FEBRERO','MARZO','ABRIL','MAYO','JUNIO','JULIO','AGOSTO','SEPTIEMBRE','OCTUBRE','NOVIEMBRE','DICIEMBRE'];
+        registros.sort((a, b) => {
+            const ma = orden.indexOf(a.mes), mb = orden.indexOf(b.mes);
+            if (ma !== mb) return ma - mb;
+            if (a.dia !== b.dia) return a.dia - b.dia;
+            return a.modulo.localeCompare(b.modulo);
+        });
+
+        // Agrupar por mes para comentarios
+        const porMes = {};
+        registros.forEach(r => {
+            if (!porMes[r.mes]) porMes[r.mes] = [];
+            porMes[r.mes].push(r);
+        });
+
+        let out = '// data.js — Generado automáticamente desde Excel\n';
+        out += '// Estructura: mes, dia, modulo, total, ingreso, leve, mod, sev, s_eck,\n';
+        out += '//             at_dia, at_noche, rendimiento, o2, cnaf, tqt, plt, drenajes, vm\n\n';
+        out += 'const data = [\n';
+
+        const mesesEnOrden = orden.filter(m => porMes[m]);
+        mesesEnOrden.forEach((mes, idx) => {
+            out += `  // ===================== ${mes} =====================\n`;
+            porMes[mes].forEach(r => {
+                out += `  { mes:'${r.mes}', dia:${r.dia}, modulo:'${r.modulo}', ` +
+                       `total:${r.total}, ingreso:${r.ingreso}, leve:${r.leve}, mod:${r.mod}, sev:${r.sev}, ` +
+                       `s_eck:${r.s_eck}, at_dia:${r.at_dia}, at_noche:${r.at_noche}, rendimiento:${r.rendimiento}, ` +
+                       `o2:${r.o2}, cnaf:${r.cnaf}, tqt:${r.tqt}, plt:${r.plt}, drenajes:${r.drenajes}, vm:${r.vm} },\n`;
+            });
+            if (idx < mesesEnOrden.length - 1) out += '\n';
+        });
+
+        out += '];\n';
+        return out;
+    }
+
+    // ================== UI: RESULTADO ==================
+    function showResult(registros, js) {
+        resultCard.style.display = 'block';
+
+        // Resumen por mes
+        const porMes = {};
+        registros.forEach(r => {
+            porMes[r.mes] = porMes[r.mes] || { n: 0, total: 0, leve: 0, mod: 0, sev: 0 };
+            porMes[r.mes].n++;
+            porMes[r.mes].total += r.total;
+            porMes[r.mes].leve += r.leve;
+            porMes[r.mes].mod += r.mod;
+            porMes[r.mes].sev += r.sev;
+        });
+        let summaryHtml = '<strong>Resumen por mes:</strong><br>';
+        Object.keys(porMes).forEach(m => {
+            const x = porMes[m];
+            summaryHtml += `${m}: ${x.n} registros — Total ${x.total}, Leve ${x.leve}, Mod ${x.mod}, Sev ${x.sev}<br>`;
+        });
+        summaryEl.innerHTML = summaryHtml;
+
+        // Preview (primeras 40 líneas)
+        const lines = js.split('\n');
+        previewEl.textContent = lines.slice(0, 40).join('\n') + (lines.length > 40 ? '\n... (' + (lines.length - 40) + ' líneas más)' : '');
+    }
+
+    // ================== DESCARGAR ==================
+    document.getElementById('downloadBtn').addEventListener('click', function() {
+        if (!generatedJS) return;
+        const blob = new Blob([generatedJS], { type: 'application/javascript' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'data.js';
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+    });
+
+    // ================== COPIAR ==================
+    document.getElementById('copyBtn').addEventListener('click', function() {
+        if (!generatedJS) return;
+        navigator.clipboard.writeText(generatedJS).then(() => {
+            const btn = this;
+            const orig = btn.textContent;
+            btn.textContent = '✅ Copiado';
+            setTimeout(() => btn.textContent = orig, 1500);
+        }).catch(err => alert('No se pudo copiar: ' + err));
+    });
+
+    // ================== VALIDAR TOTALES ==================
+    document.getElementById('validateBtn').addEventListener('click', function() {
+        // Releer el Excel y comparar sumas con lo que dice el archivo
+        const file = fileInput.files[0];
+        if (!file) return;
+        validationEl.innerHTML = '⏳ Validando...';
+
+        const reader = new FileReader();
+        reader.onload = function(evt) {
+            const data = new Uint8Array(evt.target.result);
+            const wb = XLSX.read(data, { type: 'array' });
+            const sheet = wb.Sheets[wb.SheetNames[0]];
+            const rows = XLSX.utils.sheet_to_json(sheet, { header: 1, raw: true, defval: '' });
+
+            // Buscar filas de totales (donde hay un número en col 3, 4, 5 sin módulo)
+            // Esto es heurístico: en tu Excel hay filas tipo "  |  |  | 2455 | 329 | 7 | ..."
+            let totalesExcel = [];
+            rows.forEach((row, i) => {
+                if (!row) return;
+                // Fila con valores en cols 3,4,5 y sin módulo en col 0
+                const c0 = String(row[0] || '').trim();
+                const c3 = row[3], c4 = row[4], c5 = row[5];
+                if (!MODULOS_VALIDOS.includes(c0) &&
+                    typeof c3 === 'number' && typeof c4 === 'number' && typeof c5 === 'number' &&
+                    c3 > 0 && c4 > 0 && c5 > 0 &&
+                    c0 === '') {
+                    totalesExcel.push({ fila: i + 1, total: c3, leve: c4, mod: c5, sev: c5 });
+                }
+            });
+
+            // Comparar con lo que generamos
+            const registros = parseExcel(rows);
+            const sumGen = {
+                total: registros.reduce((s,r) => s + r.total, 0),
+                leve: registros.reduce((s,r) => s + r.leve, 0),
+                mod: registros.reduce((s,r) => s + r.mod, 0),
+                sev: registros.reduce((s,r) => s + r.sev, 0)
+            };
+
+            let html = '<strong>Comparación:</strong><br>';
+            html += `Suma generada: Total ${sumGen.total}, Leve ${sumGen.leve}, Mod ${sumGen.mod}, Sev ${sumGen.sev}<br>`;
+            html += `Filas de totales detectadas en Excel: ${totalesExcel.length}<br>`;
+            totalesExcel.forEach(t => {
+                html += `&nbsp;&nbsp;Fila ${t.fila}: Total ${t.total}, Leve ${t.leve}, Mod ${t.mod}<br>`;
+            });
+            html += '<br><em>⚠️ Si los totales del Excel coinciden con la suma generada, el parser está OK. ' +
+                    'Si no, revisa que la columna de módulo esté en el lugar esperado.</em>';
+            validationEl.innerHTML = html;
+        };
+        reader.readAsArrayBuffer(file);
+    });
+    </script>
+</body>
+</html>
