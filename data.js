@@ -1705,3 +1705,26 @@ const data = [
   { mes:'NOVIEMBRE', dia:31, modulo:'Medicina E', total:0, ingreso:0, leve:0, mod:0, sev:0, s_eck:0, at_dia:0, at_noche:0, rendimiento:0, o2:0, cnaf:0, tqt:0, plt:0, drenajes:0, vm:0 },
   { mes:'NOVIEMBRE', dia:31, modulo:'UTI 5to', total:0, ingreso:0, leve:0, mod:0, sev:0, s_eck:0, at_dia:0, at_noche:0, rendimiento:0, o2:0, cnaf:0, tqt:0, plt:0, drenajes:0, vm:0 },
 ];
+
+const diagnosticosPorMes = {
+  OCTUBRE: {
+    'ACV': 287,
+    'IRA': 514,
+    'NEUMONIA': 20,
+    'NAC': 95,
+    'SHOCK': 132,
+    'ANGINA': 88,
+    'IAM': 169,
+    'SCA': 44
+  },
+  NOVIEMBRE: {
+    'ACV': 320,
+    'IRA': 563,
+    'NEUMONIA': 10,
+    'NAC': 120,
+    'SHOCK': 127,
+    'ANGINA': 60,
+    'IAM': 193,
+    'SCA': 107
+  }
+};
