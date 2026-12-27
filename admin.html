@@ -174,7 +174,7 @@
     // - Fila de encabezados: contiene "Modulo" y "TotalPac".
     // - Filas de datos: primera celda = módulo válido, resto numérico.
     // - Filas de totales / diagnósticos / vacías: se ignoran.
-    function parseExcel(rows) {
+  function parseExcel(rows) {
     const registros = [];
     let mesActual = null;
     let diaActual = null;
@@ -209,8 +209,10 @@
 
         if (!mesActual) continue;
 
-        // 2) ¿Es la fila de encabezados? (solo en formato Sept/Oct)
-        if (String(first).trim().toLowerCase() === 'modulo') {
+        // 2) ¿Es una fila de encabezados? (cualquier fila que contenga "TotalPac" en alguna celda)
+        // Esto cubre tanto "Modulo | TotalPac | ..." como "Dia | Modulo | TotalPac | ..."
+        const tieneTotalPac = row.some(c => String(c).trim().toLowerCase() === 'totalpac');
+        if (tieneTotalPac) {
             enBloqueDatos = true;
             diaActual = null;
             continue;
@@ -222,7 +224,7 @@
 
         let esFormatoB = false;
         let moduloReal = null;
-        let offset = 1; // offset donde empiezan los datos numéricos
+        let offset = 1;
 
         if (typeof first === 'number' && row[1]) {
             const modulo2 = String(row[1]).trim();
@@ -230,13 +232,11 @@
                 esFormatoB = true;
                 moduloReal = modulo2;
                 offset = 2;
-                diaActual = first; // día viene en la col 0
+                diaActual = first;
             }
         } else if (MODULOS_VALIDOS.includes(String(first).trim())) {
-            // Formato A: módulo en col 0
             moduloReal = String(first).trim();
             offset = 1;
-            // El día se infiere: si el módulo es 'UTI 5to', avanzamos el día
             if (moduloReal === 'UTI 5to') {
                 diaActual = (diaActual || 0) + 1;
             }
@@ -244,10 +244,9 @@
 
         if (!moduloReal) continue;
 
-        // Si es formato A sin fila de encabezados previa (caso Nov), activamos enBloqueDatos
+        // Si es formato B (Nov), no requiere enBloqueDatos previo (empieza directo con datos)
+        // Si es formato A (Sept/Oct), requiere enBloqueDatos (que se activó con la fila "Modulo | TotalPac")
         if (!enBloqueDatos && !esFormatoB) {
-            // No es formato A sin encabezados; solo procesamos si ya vimos "Modulo"
-            // (evita procesar diagnósticos que casualmente coincidan)
             continue;
         }
 
