@@ -176,15 +176,19 @@
     // - Filas de totales / diagnósticos / vacías: se ignoran.
   function parseExcel(rows) {
     const registros = [];
+    const diagnosticos = {};  // NUEVO: { mes: { diag: freq } }
     let mesActual = null;
     let diaActual = null;
     let enBloqueDatos = false;
+    let enBloqueDiag = false; // NUEVO: dentro de tabla de diagnósticos
+    let colDiag = null;       // NUEVO: índice de columna del diagnóstico
+    let colFreq = null;       // NUEVO: índice de columna de frecuencia
 
     for (let i = 0; i < rows.length; i++) {
         const row = rows[i];
         if (!row || row.length === 0) continue;
-
         const first = row[0];
+        // ... resto del código igual ...
 
         // 1) ¿Es una fila de fecha (inicio de bloque de mes)?
 let esFecha = false;
